@@ -1,0 +1,222 @@
+.training-panel h2,
+.network-viz h2,
+.heatmap h2 {
+  font-size: 1.125rem;
+  margin-bottom: 1rem;
+  color: var(--text-primary);
+}
+
+.form-group {
+  margin-bottom: 1rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.form-group select,
+.form-group input {
+  width: 100%;
+  padding: 0.625rem;
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
+.form-group select:focus,
+.form-group input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.btn {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sessions-list {
+  margin-top: 1.5rem;
+}
+
+.sessions-list h3 {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
+}
+
+.session-item {
+  padding: 0.75rem;
+  background: var(--bg-dark);
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+
+.session-item:hover {
+  border-color: var(--border);
+}
+
+.session-item.active {
+  border-color: var(--primary);
+}
+
+.session-item .session-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.session-item .dataset {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.session-item .status {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+}
+
+.status.pending { background: var(--warning); color: #000; }
+.status.training { background: var(--primary); color: #fff; }
+.status.completed { background: var(--success); color: #000; }
+.status.failed { background: var(--error); color: #fff; }
+
+.session-item .meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+.network-viz {
+  background: var(--bg-card);
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.layers-container {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 1rem 0;
+}
+
+.layer-box {
+  min-width: 80px;
+  padding: 1rem;
+  background: var(--bg-dark);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  text-align: center;
+  transition: all 0.3s;
+}
+
+.layer-box.input { border-color: #22c55e; }
+.layer-box.attention { border-color: #4f46e5; }
+.layer-box.output { border-color: #f59e0b; }
+.layer-box.selected {
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.3);
+}
+
+.layer-box .layer-name {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.5rem;
+}
+
+.layer-box .layer-type {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.layer-arrow {
+  color: var(--text-secondary);
+  font-size: 1.5rem;
+}
+
+.heatmap {
+  background: var(--bg-card);
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.heatmap-grid {
+  display: grid;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.heatmap-cell {
+  aspect-ratio: 1;
+  min-width: 20px;
+  border-radius: 2px;
+  position: relative;
+}
+
+.heatmap-cell:hover {
+  transform: scale(1.1);
+  z-index: 10;
+}
+
+.heatmap-tooltip {
+  position: absolute;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  padding: 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.weight-stats {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--bg-dark);
+  border-radius: 6px;
+}
+
+.weight-stats h4 {
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.weight-stats .stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.25rem;
+}
+
+.weight-stats .stat span:last-child {
+  color: var(--text-primary);
+  font-family: monospace;
+}
