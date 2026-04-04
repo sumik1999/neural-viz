@@ -4,8 +4,9 @@ from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 import json
 
-from models.database import get_db, TrainingSession
+from models.database import get_db, TrainingSession, User
 from services.training import train_and_store_weights, get_cached_weights, invalidate_cache
+from api.auth import get_current_user, require_admin
 
 router = APIRouter()
 
@@ -26,7 +27,8 @@ class TrainingResponse(BaseModel):
 async def train_network(
     request: TrainingRequest,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     if request.dataset not in ["cifar10", "mnist"]:
         raise HTTPException(status_code=400, detail="Invalid dataset. Use 'cifar10' or 'mnist'")
@@ -69,7 +71,7 @@ async def train_network(
     )
 
 @router.get("/weights/{session_id}")
-async def get_weights(session_id: int, db: Session = Depends(get_db)):
+async def get_weights(session_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     cached_weights = get_cached_weights(session_id)
     if cached_weights is not None:
         return {"session_id": session_id, "weights": cached_weights, "cached": True}
@@ -88,7 +90,7 @@ async def get_weights(session_id: int, db: Session = Depends(get_db)):
     return {"session_id": session_id, "weights": weights, "cached": False}
 
 @router.get("/weights/{session_id}/layer/{layer_idx}")
-async def get_layer_weights(session_id: int, layer_idx: int, db: Session = Depends(get_db)):
+async def get_layer_weights(session_id: int, layer_idx: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     session = db.query(TrainingSession).filter(TrainingSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Training session not found")
@@ -103,12 +105,12 @@ async def get_layer_weights(session_id: int, layer_idx: int, db: Session = Depen
     return {"session_id": session_id, "layer_idx": layer_idx, "weights": layer_weights}
 
 @router.get("/sessions")
-async def list_sessions(db: Session = Depends(get_db)):
+async def list_sessions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     sessions = db.query(TrainingSession).order_by(TrainingSession.created_at.desc()).all()
     return {"sessions": [s.to_dict() for s in sessions]}
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: int, db: Session = Depends(get_db)):
+async def get_session(session_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     session = db.query(TrainingSession).filter(TrainingSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Training session not found")

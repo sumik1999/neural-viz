@@ -6,6 +6,8 @@ import json
 from datetime import datetime
 
 from api.routes import router as api_router
+from api.auth_routes import router as auth_router
+from api.proxy import router as proxy_router
 from models.database import init_db, get_db, TrainingSession
 
 @asynccontextmanager
@@ -23,7 +25,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router, prefix="/api")
 app.include_router(api_router, prefix="/api")
+app.include_router(proxy_router, prefix="/api")
 
 @app.get("/")
 async def root():
