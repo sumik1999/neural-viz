@@ -3,8 +3,7 @@ import time
 from typing import Optional, Dict
 
 from models.database import SessionLocal, TrainingSession
-from models.training import create_model, train_model, AttentionType
-from models.attention_net import get_dataloader
+from services.vit_training import run_training
 
 weight_cache: Dict[int, Dict] = {}
 cache_timestamps: Dict[int, float] = {}
@@ -33,54 +32,50 @@ def cache_weights(session_id: int, weights: Dict):
 
 def train_and_store_weights(
     session_id: int,
-    dataset: str,
-    num_layers: int,
-    epochs: int,
-    batch_size: int,
-    learning_rate: float,
-    attention_type: str = "residual"
+    experiment_type: int = 1,
+    dataset: str = "cifar10",
+    n_embd: int = 128,
+    n_head: int = 4,
+    n_layer: int = 6,
+    epochs: int = 5,
+    learning_rate: float = 3e-4,
+    batch_size: int = 128,
 ):
     db = SessionLocal()
     try:
         session = db.query(TrainingSession).filter(TrainingSession.id == session_id).first()
         if not session:
             return
-        
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        
-        attn_type = AttentionType.RESIDUAL if attention_type == "residual" else AttentionType.VANILLA
-        model = create_model(attn_type, num_layers=num_layers, dataset=dataset)
-        train_loader, test_loader = get_dataloader(dataset, batch_size)
-        
-        history = train_model(
-            model=model,
-            train_loader=train_loader,
-            test_loader=test_loader,
+
+        result = run_training(
+            experiment_type=experiment_type,
+            dataset=dataset,
+            n_embd=n_embd,
+            n_head=n_head,
+            n_layer=n_layer,
             epochs=epochs,
             learning_rate=learning_rate,
-            device=device
+            batch_size=batch_size,
         )
-        
-        weights = model.get_weights()
-        weights_serializable = {}
-        for key, value in weights.items():
-            if hasattr(value, 'tolist'):
-                weights_serializable[key] = value.tolist()
-            else:
-                weights_serializable[key] = value
-        
-        session.weights = weights_serializable
-        session.training_history = history
+
+        session.weights = result["weights"]
+        session.training_history = result["final_metrics"]
+        session.graph_data = result["graph_data"]
+        session.final_metrics = result["final_metrics"]
         session.status = "completed"
         db.commit()
-        
-        cache_weights(session_id, weights_serializable)
-        
+
+        cache_weights(session_id, result["weights"])
+
+        print(f"[Training] Session {session_id} completed successfully.")
+
     except Exception as e:
         session = db.query(TrainingSession).filter(TrainingSession.id == session_id).first()
         if session:
             session.status = "failed"
             db.commit()
-        print(f"Training failed: {str(e)}")
+        print(f"[Training] Session {session_id} failed: {str(e)}")
+        import traceback
+        traceback.print_exc()
     finally:
         db.close()

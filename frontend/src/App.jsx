@@ -9,14 +9,42 @@ import LoginScreen from './components/LoginScreen'
 import api, { saveAuth, loadAuth, clearAuth } from './utils/api'
 import './index.css'
 
+const VISION_EXPERIMENTS = {
+  1: 'Vanilla Transformer',
+  2: 'Residual + LayerNorm',
+  3: 'Differential Transformer',
+  4: 'MTG-inspired Attention',
+}
+
+const VISION_DESCRIPTIONS = {
+  1: 'Baseline ViT with no residual connections and no LayerNorm.',
+  2: 'Pre-LayerNorm transformer with residual connections.',
+  3: 'Differential attention with RMSNorm, SwiGLU FFN, and lambda-based attention.',
+  4: 'Score-centering and variance-normalized attention with residuals.',
+}
+
+const TEXT_EXPERIMENTS = {
+  1: 'Vanilla Text Transformer',
+  2: 'Residual + LayerNorm Text',
+  3: 'Differential Text Transformer',
+  4: 'MTG-inspired Text Transformer',
+}
+
+const TEXT_DESCRIPTIONS = {
+  1: 'Word embeddings + vanilla self-attention for lyric genre classification.',
+  2: 'Pre-LN text transformer with residual connections on word sequences.',
+  3: 'Differential attention with RMSNorm + SwiGLU for text classification.',
+  4: 'MTG score-centering attention on learned word embeddings.',
+}
+
 function App() {
   const [user, setUser] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
-  const [sessions, setSessions] = useState([])
-  const [selectedSession, setSelectedSession] = useState(null)
-  const [weights, setWeights] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [hyperparams, setHyperparams] = useState({
+  const [activeNav, setActiveNav] = useState('vision')
+  const [experiments, setExperiments] = useState({})
+
+  const [visionHyperparams, setVisionHyperparams] = useState({
     dataset: 'CIFAR10',
     n_embd: 128,
     n_head: 4,
@@ -24,13 +52,18 @@ function App() {
     epochs: 5,
     learning_rate: '3e-4',
   })
-  const [activeNav, setActiveNav] = useState('vision')
-  const [metrics, setMetrics] = useState({
-    trainingLoss: 0.0421,
-    top1Accuracy: 92.4,
-    lrDecay: '1.2e-5',
-    valError: 4.18,
+
+  const [textHyperparams, setTextHyperparams] = useState({
+    n_embd: 512,
+    n_head: 8,
+    n_layer: 4,
+    epochs: 5,
+    learning_rate: '3e-4',
   })
+
+  const isVision = activeNav === 'vision'
+  const hyperparams = isVision ? visionHyperparams : textHyperparams
+  const setHyperparams = isVision ? setVisionHyperparams : setTextHyperparams
 
   useEffect(() => {
     const stored = loadAuth()
@@ -47,88 +80,101 @@ function App() {
   }
 
   const handleLogout = async () => {
-    try {
-      await api.post('/auth/logout')
-    } catch {}
+    try { await api.post('/auth/logout') } catch {}
     clearAuth()
     setUser(null)
   }
 
-  useEffect(() => {
-    if (user) {
-      fetchSessions()
-    }
-  }, [user])
-
-  const fetchSessions = async () => {
-    try {
-      const res = await api.get('/sessions')
-      setSessions(res.data.sessions || [])
-      if (res.data.sessions?.length > 0 && !selectedSession) {
-        const latest = res.data.sessions[0]
-        if (latest.status === 'completed') {
-          selectSession(latest)
+  const waitForCompletion = (sessionId, isText) => {
+    const basePath = isText ? '/text/sessions' : '/sessions'
+    return new Promise((resolve, reject) => {
+      const poll = setInterval(async () => {
+        try {
+          const res = await api.get(`${basePath}/${sessionId}`)
+          if (res.data.status === 'completed') {
+            clearInterval(poll)
+            const graphRes = await api.get(`${basePath}/${sessionId}/graphs`)
+            resolve({ session_id: sessionId, graph_data: graphRes.data.graph_data, final_metrics: graphRes.data.final_metrics })
+          } else if (res.data.status === 'failed') {
+            clearInterval(poll)
+            reject(new Error(`Session ${sessionId} failed`))
+          }
+        } catch (err) {
+          clearInterval(poll)
+          reject(err)
         }
-      }
-    } catch (err) {
-      console.error('Failed to fetch sessions:', err)
-    }
-  }
-
-  const selectSession = async (session) => {
-    setSelectedSession(session)
-    if (session.status === 'completed') {
-      await fetchWeights(session.id)
-    }
-  }
-
-  const fetchWeights = async (sessionId) => {
-    setLoading(true)
-    try {
-      const res = await api.get(`/weights/${sessionId}`)
-      setWeights(res.data.weights)
-    } catch (err) {
-      console.error('Failed to fetch weights:', err)
-    } finally {
-      setLoading(false)
-    }
+      }, 2000)
+    })
   }
 
   const handleTrainingStart = async () => {
     setLoading(true)
-    const config = {
-      dataset: hyperparams.dataset.toLowerCase(),
-      num_layers: hyperparams.n_layer,
-      epochs: hyperparams.epochs,
-      batch_size: 32,
-      learning_rate: parseFloat(hyperparams.learning_rate),
-    }
-    try {
-      const res = await api.post('/train', config)
-      setSelectedSession({ id: res.data.session_id, status: 'training', ...config })
-      pollForCompletion(res.data.session_id)
-    } catch (err) {
-      console.error('Training failed:', err)
-      setLoading(false)
-    }
-  }
+    setExperiments({})
 
-  const pollForCompletion = async (sessionId) => {
-    const poll = setInterval(async () => {
-      try {
-        const res = await api.get(`/sessions/${sessionId}`)
-        if (res.data.status === 'completed') {
-          clearInterval(poll)
-          await fetchWeights(sessionId)
-          await fetchSessions()
-        } else if (res.data.status === 'failed') {
-          clearInterval(poll)
-          setLoading(false)
+    for (let expType = 1; expType <= 4; expType++) {
+      if (isVision) {
+        const config = {
+          dataset: hyperparams.dataset.toLowerCase(),
+          n_embd: hyperparams.n_embd,
+          n_head: hyperparams.n_head,
+          n_layer: hyperparams.n_layer,
+          epochs: hyperparams.epochs,
+          learning_rate: parseFloat(hyperparams.learning_rate),
+          batch_size: 128,
+          experiment_type: expType,
         }
-      } catch (err) {
-        console.error('Polling error:', err)
+
+        setExperiments((prev) => ({ ...prev, [expType]: { status: 'starting', graph_data: null, final_metrics: null } }))
+
+        try {
+          const res = await api.post('/train', config)
+          const sessionId = res.data.session_id
+
+          if (res.data.status === 'cached') {
+            const graphRes = await api.get(`/sessions/${sessionId}/graphs`)
+            setExperiments((prev) => ({ ...prev, [expType]: { status: 'completed', graph_data: graphRes.data.graph_data, final_metrics: graphRes.data.final_metrics } }))
+          } else {
+            setExperiments((prev) => ({ ...prev, [expType]: { ...prev[expType], status: 'training', session_id: sessionId } }))
+            const result = await waitForCompletion(sessionId, false)
+            setExperiments((prev) => ({ ...prev, [expType]: { status: 'completed', graph_data: result.graph_data, final_metrics: result.final_metrics } }))
+          }
+        } catch (err) {
+          console.error(`Vision Exp ${expType} failed:`, err)
+          setExperiments((prev) => ({ ...prev, [expType]: { ...prev[expType], status: 'failed' } }))
+        }
+      } else {
+        const config = {
+          n_embd: hyperparams.n_embd,
+          n_head: hyperparams.n_head,
+          n_layer: hyperparams.n_layer,
+          epochs: hyperparams.epochs,
+          learning_rate: parseFloat(hyperparams.learning_rate),
+          batch_size: 64,
+          experiment_type: expType,
+        }
+
+        setExperiments((prev) => ({ ...prev, [expType]: { status: 'starting', graph_data: null, final_metrics: null } }))
+
+        try {
+          const res = await api.post('/text/train', config)
+          const sessionId = res.data.session_id
+
+          if (res.data.status === 'cached') {
+            const graphRes = await api.get(`/text/sessions/${sessionId}/graphs`)
+            setExperiments((prev) => ({ ...prev, [expType]: { status: 'completed', graph_data: graphRes.data.graph_data, final_metrics: graphRes.data.final_metrics } }))
+          } else {
+            setExperiments((prev) => ({ ...prev, [expType]: { ...prev[expType], status: 'training', session_id: sessionId } }))
+            const result = await waitForCompletion(sessionId, true)
+            setExperiments((prev) => ({ ...prev, [expType]: { status: 'completed', graph_data: result.graph_data, final_metrics: result.final_metrics } }))
+          }
+        } catch (err) {
+          console.error(`Text Exp ${expType} failed:`, err)
+          setExperiments((prev) => ({ ...prev, [expType]: { ...prev[expType], status: 'failed' } }))
+        }
       }
-    }, 2000)
+    }
+
+    setLoading(false)
   }
 
   if (!authChecked) return null
@@ -141,6 +187,10 @@ function App() {
     )
   }
 
+  const completedCount = Object.values(experiments).filter((e) => e.status === 'completed').length
+  const experimentNames = isVision ? VISION_EXPERIMENTS : TEXT_EXPERIMENTS
+  const experimentDescriptions = isVision ? VISION_DESCRIPTIONS : TEXT_DESCRIPTIONS
+
   return (
     <div className="bg-surface-dim selection:bg-primary/30 min-h-screen">
       <TopNav user={user} onLogout={handleLogout} />
@@ -149,18 +199,33 @@ function App() {
         <header className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 className="text-4xl md:text-5xl font-headline font-bold text-on-surface uppercase tracking-tight mb-2">
-              Vision Transformer <span className="text-primary neon-glow">Training</span>
+              {isVision ? (
+                <>Vision Transformer <span className="text-primary neon-glow">Training</span></>
+              ) : (
+                <>Text Transformer <span className="text-primary neon-glow">Training</span></>
+              )}
             </h1>
             <p className="text-on-surface-variant font-body max-w-2xl">
-              High-precision attention-based architecture optimization for distributed visual feature synthesis.
+              {isVision
+                ? 'High-precision attention-based architecture optimization for distributed visual feature synthesis.'
+                : 'Lyric genre classification (Rock / Pop / Hip Hop) using self-attention on word embeddings.'
+              }
             </p>
+            {loading && (
+              <div className="mt-3 flex items-center gap-3">
+                <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                <span className="text-xs text-primary font-mono uppercase tracking-wider">
+                  Running experiments {completedCount}/4
+                </span>
+              </div>
+            )}
           </div>
           <button
             onClick={handleTrainingStart}
             disabled={loading}
             className="bg-primary hover:bg-primary-dim text-on-primary px-8 py-4 font-black rounded-lg transition-all hover:shadow-[0_0_25px_rgba(129,236,255,0.3)] active:scale-95 uppercase tracking-widest text-sm disabled:opacity-50"
           >
-            {loading ? 'TRAINING...' : 'EXECUTE MODEL TRAINING'}
+            {loading ? `TRAINING ${completedCount}/4...` : 'EXECUTE MODEL TRAINING'}
           </button>
         </header>
 
@@ -169,9 +234,15 @@ function App() {
             hyperparams={hyperparams}
             setHyperparams={setHyperparams}
             loading={loading}
+            isVision={isVision}
           />
           <ArchitectureVisualization hyperparams={hyperparams} />
-          <MetricsSection />
+          <MetricsSection
+            experiments={experiments}
+            loading={loading}
+            experimentNames={experimentNames}
+            experimentDescriptions={experimentDescriptions}
+          />
         </div>
       </main>
       <BackgroundDecor />

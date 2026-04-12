@@ -47,7 +47,7 @@ function LoginScreen({ onLogin }) {
       >
         <div className="text-center mb-8">
           <h1 className="text-3xl font-headline font-bold text-on-surface uppercase tracking-tight mb-2">
-            Synthetic <span className="text-primary neon-glow">Observer</span>
+            TRANSFORMERS : <span className="text-primary neon-glow">POWER DASHBOARD</span>
           </h1>
           <p className="text-on-surface-variant text-sm">
             Sign in to access the training dashboard

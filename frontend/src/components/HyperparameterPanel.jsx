@@ -2,7 +2,7 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { SlidersHorizontal } from 'lucide-react'
 
-function HyperparameterPanel({ hyperparams, setHyperparams, loading }) {
+function HyperparameterPanel({ hyperparams, setHyperparams, loading, isVision = true }) {
   const update = (key, value) => {
     setHyperparams((prev) => ({ ...prev, [key]: value }))
   }
@@ -22,19 +22,28 @@ function HyperparameterPanel({ hyperparams, setHyperparams, loading }) {
       </div>
 
       <div className="space-y-4">
-        <div className="space-y-1.5">
-          <label className="text-[10px] uppercase font-bold text-outline tracking-widest">Dataset</label>
-          <select
-            value={hyperparams.dataset}
-            onChange={(e) => update('dataset', e.target.value)}
-            disabled={loading}
-            className="w-full bg-surface-container-lowest border border-outline-variant/20 rounded px-3 py-2 text-sm focus:border-primary/50 focus:ring-0 focus:outline-none text-on-surface"
-          >
-            <option>CIFAR10</option>
-            <option>CIFAR100</option>
-            <option>ImageNet-1K</option>
-          </select>
-        </div>
+        {isVision && (
+          <div className="space-y-1.5">
+            <label className="text-[10px] uppercase font-bold text-outline tracking-widest">Dataset</label>
+            <select
+              value={hyperparams.dataset}
+              onChange={(e) => update('dataset', e.target.value)}
+              disabled={loading}
+              className="w-full bg-surface-container-lowest border border-outline-variant/20 rounded px-3 py-2 text-sm focus:border-primary/50 focus:ring-0 focus:outline-none text-on-surface"
+            >
+              <option>CIFAR10</option>
+              <option>CIFAR100</option>
+              <option>ImageNet-1K</option>
+            </select>
+          </div>
+        )}
+
+        {!isVision && (
+          <div className="glass-panel p-3 rounded-lg border border-primary/20">
+            <span className="text-[10px] uppercase font-bold text-primary tracking-widest">Dataset</span>
+            <p className="text-sm text-on-surface-variant mt-1">Lyric Genre (Rock / Pop / Hip Hop)</p>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           {[

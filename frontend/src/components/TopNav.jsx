@@ -26,7 +26,7 @@ function TopNav({ user, onLogout }) {
     >
       <div className="flex items-center gap-8">
         <span className="text-xl font-bold text-[#81ecff] tracking-tighter font-headline uppercase">
-          Synthetic Observer
+          TRANSFORMERS : POWER DASHBOARD
         </span>
         <div className="hidden md:flex gap-6">
           {navLinks.map((link) => (

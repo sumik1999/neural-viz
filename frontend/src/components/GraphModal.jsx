@@ -1,131 +1,150 @@
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ExternalLink } from 'lucide-react'
+import { X } from 'lucide-react'
 
-const COLAB_LINK = 'https://colab.research.google.com/drive/1uVhS1La3RT6Nf81_0b6mzeLw2V76GGmL#scrollTo=RIyRQQP5pJRy'
-const COLAB_NOTEBOOK_ID = '1uVhS1La3RT6Nf81_0b6mzeLw2V76GGmL'
-const COLAB_PROXY = `/api/colab-notebook/${COLAB_NOTEBOOK_ID}`
+function LineChart({ data, lines, title, xLabel, yLabel, width = 500, height = 300 }) {
+  if (!data || !lines || lines.length === 0) return null
 
-function EnlargedTrainingLoss({ value }) {
-  const barHeights = [80, 70, 65, 50, 45, 30, 25, 20]
+  const allX = lines.flatMap((l) => l.values.map((_, i) => i))
+  const allY = lines.flatMap((l) => l.values)
+  const maxY = Math.max(...allY, 1) * 1.1
+  const minY = Math.min(0, Math.min(...allY) * 0.9)
+  const maxYRange = maxY - minY || 1
+  const nPts = lines[0]?.values.length || 0
+  const pad = 40
+  const plotW = width - pad * 2
+  const plotH = height - pad * 2
+
+  const toX = (i) => pad + (nPts > 1 ? (i / (nPts - 1)) * plotW : plotW / 2)
+  const toY = (v) => pad + plotH - ((v - minY) / maxYRange) * plotH
+
   return (
-    <div className="glass-panel p-6 rounded-xl h-full">
-      <div className="flex justify-between items-start mb-6">
-        <span className="text-xs uppercase font-bold text-outline tracking-widest">Training Loss</span>
-        <span className="text-sm text-primary font-mono">{value}</span>
-      </div>
-      <div className="h-64 flex items-end gap-2">
-        {barHeights.map((h, i) => (
-          <motion.div
-            key={i}
-            initial={{ height: 0 }}
-            animate={{ height: `${h}%` }}
-            transition={{ duration: 0.6, delay: 0.1 + i * 0.05, ease: 'easeOut' }}
-            whileHover={{ backgroundColor: 'rgb(129, 236, 255)' }}
-            className="bg-primary/20 transition-colors flex-1 rounded-t-sm"
-          />
+    <div className="glass-panel p-4 rounded-xl">
+      <h4 className="text-xs uppercase font-bold text-outline tracking-widest mb-3">{title}</h4>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" style={{ maxHeight: height }}>
+        <line x1={pad} y1={pad} x2={pad} y2={height - pad} stroke="#40485d" strokeWidth="0.5" />
+        <line x1={pad} y1={height - pad} x2={width - pad} y2={height - pad} stroke="#40485d" strokeWidth="0.5" />
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+          const y = pad + plotH * (1 - f)
+          const val = minY + maxYRange * f
+          return (
+            <g key={f}>
+              <line x1={pad} y1={y} x2={width - pad} y2={y} stroke="#40485d" strokeWidth="0.3" strokeDasharray="2,2" />
+              <text x={pad - 4} y={y + 3} textAnchor="end" fill="#dee5ff" fontSize="8">{val.toFixed(1)}</text>
+            </g>
+          )
+        })}
+        {lines.map((line, li) => {
+          if (line.values.length < 2) return null
+          const pts = line.values.map((v, i) => `${toX(i)},${toY(v)}`).join(' ')
+          return (
+            <g key={li}>
+              <polyline fill="none" stroke={line.color} strokeWidth="2" points={pts} strokeDasharray={line.dashed ? '6,3' : 'none'} />
+              {line.values.map((v, i) => (
+                <circle key={i} cx={toX(i)} cy={toY(v)} r="2.5" fill={line.color} />
+              ))}
+            </g>
+          )
+        })}
+        <text x={width / 2} y={height - 5} textAnchor="middle" fill="#dee5ff" fontSize="9">{xLabel}</text>
+        <text x={10} y={height / 2} textAnchor="middle" fill="#dee5ff" fontSize="9" transform={`rotate(-90, 10, ${height / 2})`}>{yLabel}</text>
+      </svg>
+      <div className="flex gap-4 mt-2 justify-center flex-wrap">
+        {lines.map((line, li) => (
+          <div key={li} className="flex items-center gap-1.5 text-xs">
+            <span className="w-3 h-0.5 rounded" style={{ backgroundColor: line.color, borderStyle: line.dashed ? 'dashed' : 'solid' }} />
+            <span className="text-on-surface-variant">{line.label}</span>
+          </div>
         ))}
       </div>
     </div>
   )
 }
 
-function EnlargedTop1Accuracy({ value }) {
-  const points = [
-    [0, 40], [10, 35], [20, 38], [30, 30], [40, 25],
-    [50, 28], [60, 18], [70, 15], [80, 12], [90, 10], [100, 8],
-  ]
-  const pathD = points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ')
-  const areaD = `${pathD} L100,40 L0,40 Z`
-
+function ErrorGraph({ graphData }) {
+  const d = graphData?.error_graph
+  if (!d) return <div className="text-on-surface-variant text-sm">No data</div>
   return (
-    <div className="glass-panel p-6 rounded-xl h-full">
-      <div className="flex justify-between items-start mb-6">
-        <span className="text-xs uppercase font-bold text-outline tracking-widest">Top-1 Accuracy</span>
-        <span className="text-sm text-tertiary font-mono">{value}%</span>
-      </div>
-      <div className="h-64 relative overflow-hidden">
-        <svg className="w-full h-full stroke-tertiary fill-tertiary/5 stroke-2" viewBox="0 0 100 40">
-          <motion.path
-            d={areaD}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 1, delay: 0.2 }}
-          />
-          <motion.path
-            d={pathD}
-            fill="none"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 1.5, delay: 0.2, ease: 'easeOut' }}
-          />
-        </svg>
-      </div>
-    </div>
+    <LineChart
+      title="Error (Train / Val / Test)"
+      xLabel="Epoch"
+      yLabel="Error (%)"
+      lines={[
+        { label: 'Train Error', values: d.train_errors, color: '#81ecff' },
+        { label: 'Val Error', values: d.val_errors, color: '#aaffdc' },
+        { label: 'Test Error', values: d.test_errors, color: '#ff716c', dashed: true },
+      ]}
+    />
   )
 }
 
-function EnlargedLRDecay({ value }) {
+function AccuracyGraph({ graphData }) {
+  const d = graphData?.accuracy_graph
+  if (!d) return <div className="text-on-surface-variant text-sm">No data</div>
   return (
-    <div className="glass-panel p-6 rounded-xl h-full">
-      <div className="flex justify-between items-start mb-6">
-        <span className="text-xs uppercase font-bold text-outline tracking-widest">LR Decay</span>
-        <span className="text-sm text-secondary font-mono">{value}</span>
-      </div>
-      <div className="h-64 flex items-center justify-center">
-        <div className="w-full h-2 bg-surface-container rounded-full relative">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: '75%' }}
-            transition={{ duration: 1.2, delay: 0.2, ease: 'easeOut' }}
-            className="absolute left-0 top-0 h-full bg-secondary rounded-full"
-          />
-          <motion.div
-            initial={{ left: 0, opacity: 0 }}
-            animate={{ left: '75%', opacity: 1 }}
-            transition={{ duration: 1.2, delay: 0.2, ease: 'easeOut' }}
-            className="absolute -top-2 w-6 h-6 rounded-full bg-secondary shadow-[0_0_15px_#a68cff]"
-          />
-        </div>
-      </div>
-    </div>
+    <LineChart
+      title="Accuracy (Train / Val / Test)"
+      xLabel="Epoch"
+      yLabel="Accuracy (%)"
+      lines={[
+        { label: 'Train Accuracy', values: d.train_accuracies, color: '#81ecff' },
+        { label: 'Val Accuracy', values: d.val_accuracies, color: '#aaffdc' },
+        { label: 'Test Accuracy', values: d.test_accuracies, color: '#ff716c', dashed: true },
+      ]}
+    />
   )
 }
 
-function EnlargedValError({ value }) {
-  const bars = [60, 55, 48, 42]
+function StableRankLayerGraph({ graphData }) {
+  const d = graphData?.stable_rank_per_layer
+  if (!d) return <div className="text-on-surface-variant text-sm">No data</div>
+  const colors = ['#81ecff', '#aaffdc', '#a68cff', '#ff716c', '#f9ab00', '#ff6fb5']
+  const lines = Object.entries(d.layers).map(([key, vals], i) => ({
+    label: `Layer ${key.replace('layer_', '')}`,
+    values: vals,
+    color: colors[i % colors.length],
+  }))
   return (
-    <div className="glass-panel p-6 rounded-xl h-full">
-      <div className="flex justify-between items-start mb-6">
-        <span className="text-xs uppercase font-bold text-outline tracking-widest">Val Error</span>
-        <span className="text-sm text-error font-mono">{value}%</span>
-      </div>
-      <div className="h-64 grid grid-cols-4 items-end gap-3">
-        {bars.map((h, i) => (
-          <motion.div
-            key={i}
-            initial={{ height: 0 }}
-            animate={{ height: `${h}%` }}
-            transition={{ duration: 0.5, delay: 0.2 + i * 0.1, ease: 'easeOut' }}
-            className="bg-error/10 border-t-2 border-error rounded-t-sm"
-          />
-        ))}
-      </div>
-    </div>
+    <LineChart
+      title="Stable Rank per Layer"
+      xLabel="Logged Steps (every 10 iters)"
+      yLabel="Stable Rank"
+      lines={lines}
+      width={600}
+      height={350}
+    />
   )
 }
 
-const enlargedComponents = {
-  trainingLoss: EnlargedTrainingLoss,
-  top1Accuracy: EnlargedTop1Accuracy,
-  lrDecay: EnlargedLRDecay,
-  valError: EnlargedValError,
+function StableRankEpochsGraph({ graphData }) {
+  const d = graphData?.stable_rank_over_epochs
+  if (!d) return <div className="text-on-surface-variant text-sm">No data</div>
+  return (
+    <LineChart
+      title="Overall Stable Rank over Training"
+      xLabel="Logged Step (every 10 iters)"
+      yLabel="Stable Rank"
+      lines={[
+        { label: 'Overall Stable Rank', values: d.values, color: '#a68cff' },
+      ]}
+      width={600}
+      height={350}
+    />
+  )
 }
 
-function GraphModal({ isOpen, onClose, graphType, graphValue, experimentTitle }) {
-  const EnlargedGraph = enlargedComponents[graphType]
+const graphComponents = {
+  error: { component: ErrorGraph, title: 'Error Analysis', subtitle: 'Training, Validation & Test Error' },
+  accuracy: { component: AccuracyGraph, title: 'Accuracy Analysis', subtitle: 'Training, Validation & Test Accuracy' },
+  sr_layer: { component: StableRankLayerGraph, title: 'Stable Rank per Layer', subtitle: 'Attention stable rank breakdown by layer' },
+  sr_epochs: { component: StableRankEpochsGraph, title: 'Stable Rank over Steps', subtitle: 'Overall attention stable rank during training' },
+}
 
-  if (!EnlargedGraph) return null
+function GraphModal({ isOpen, onClose, graphType, graphData, experimentTitle }) {
+  const config = graphComponents[graphType]
+  if (!config) return null
+
+  const GraphComp = config.component
 
   return (
     <AnimatePresence>
@@ -139,26 +158,20 @@ function GraphModal({ isOpen, onClose, graphType, graphValue, experimentTitle })
           onClick={onClose}
         >
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 30 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 30 }}
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full max-w-6xl max-h-[90vh] glass-panel rounded-2xl overflow-hidden flex flex-col"
+            className="relative z-10 w-full max-w-4xl glass-panel rounded-2xl overflow-hidden flex flex-col"
           >
             <div className="flex items-center justify-between p-4 border-b border-[#40485d]/15">
               <div>
                 <h2 className="text-sm font-headline font-bold text-primary uppercase tracking-wider">
-                  {experimentTitle}
+                  {experimentTitle || config.title}
                 </h2>
-                <p className="text-xs text-on-surface-variant mt-0.5">
-                  {graphType === 'trainingLoss' && 'Training Loss Analysis'}
-                  {graphType === 'top1Accuracy' && 'Top-1 Accuracy Analysis'}
-                  {graphType === 'lrDecay' && 'Learning Rate Decay Analysis'}
-                  {graphType === 'valError' && 'Validation Error Analysis'}
-                </p>
+                <p className="text-xs text-on-surface-variant mt-0.5">{config.subtitle}</p>
               </div>
               <button
                 onClick={onClose}
@@ -167,65 +180,8 @@ function GraphModal({ isOpen, onClose, graphType, graphValue, experimentTitle })
                 <X size={20} />
               </button>
             </div>
-
             <div className="flex-1 overflow-y-auto p-4 md:p-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div>
-                  <h3 className="text-[10px] uppercase font-bold text-outline tracking-widest mb-3">
-                    Enlarged View
-                  </h3>
-                  <EnlargedGraph value={graphValue} />
-                </div>
-
-                <div className="flex flex-col min-h-0">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[10px] uppercase font-bold text-outline tracking-widest">
-                      Google Colab Notebook
-                    </h3>
-                    <a
-                      href={COLAB_LINK}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 text-xs text-primary hover:text-primary-dim transition-colors"
-                    >
-                      <ExternalLink size={12} />
-                      Open in Colab
-                    </a>
-                  </div>
-
-                  <div className="glass-panel rounded-xl overflow-hidden flex-1 min-h-[400px] lg:min-h-0 relative bg-white">
-                    <iframe
-                      src={COLAB_PROXY}
-                      className="w-full h-full min-h-[400px] lg:min-h-[500px] border-0"
-                      title="Google Colab Notebook"
-                      sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox"
-                    />
-
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#091328]/95 backdrop-blur-sm gap-4 p-6 opacity-0 hover:opacity-100 pointer-events-none transition-opacity">
-                      <div className="w-16 h-16 rounded-2xl bg-[#f9ab00]/10 flex items-center justify-center mb-2">
-                        <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#f9ab00">
-                          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                        </svg>
-                      </div>
-                      <p className="text-on-surface text-sm font-medium text-center">
-                        Google Colab Notebook
-                      </p>
-                      <p className="text-on-surface-variant text-xs text-center max-w-sm pointer-events-auto">
-                        Hover to see this overlay. Click below to open the notebook directly.
-                      </p>
-                      <a
-                        href={COLAB_LINK}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 bg-[#f9ab00] hover:bg-[#f9a000] text-black px-5 py-2.5 rounded-lg font-bold text-sm uppercase tracking-wide transition-all hover:shadow-[0_0_20px_rgba(249,171,0,0.3)] pointer-events-auto"
-                      >
-                        <ExternalLink size={16} />
-                        Open in Google Colab
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <GraphComp graphData={graphData} />
             </div>
           </motion.div>
         </motion.div>
